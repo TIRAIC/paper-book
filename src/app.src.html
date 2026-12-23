@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Paper book</title>
+<meta name="description" content="Turn a whole book into one printed sheet of codes, and read it back with a phone camera. Everything runs on the device, no internet needed.">
+<meta name="robots" content="noai, noimageai">
+<meta name="theme-color" content="#d4002a">
+<link rel="manifest" href="manifest.json"><link rel="icon" href="icon.svg"><link rel="apple-touch-icon" href="icon.svg">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#111,#f2f2f2);--mut:light-dark(#5c5c5c,#a8a8a8);--line:light-dark(#d4d4d4,#3a3a3a);--red:light-dark(#d4002a,#ff4d63);--on:light-dark(#fff,#0e0e0e)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+main{max-width:760px;margin:0 auto;padding:28px 16px 64px}
+h1{font-size:clamp(32px,8vw,48px);line-height:1.05;margin:0 0 8px;font-weight:800;letter-spacing:-.02em}
+h2{font-size:22px;margin:26px 0 8px}
+p{margin:0 0 14px;max-width:62ch}.m{color:var(--mut)}
+nav{display:flex;gap:0;margin:18px 0 6px;border-bottom:2px solid var(--ink)}
+nav button{border:0;border-bottom:4px solid transparent;margin-bottom:-2px}nav button[aria-selected=true]{border-color:var(--red);color:var(--red)}
+#grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:22px 0 14px}
+#grid div{aspect-ratio:1;border:2px solid var(--line);display:grid;place-items:center;font-weight:700;font-size:20px;color:var(--mut)}
+#grid .ok{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+label.b,button{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 20px;font:700 16px/1.2 inherit;font-family:inherit;border:2px solid var(--ink);background:none;color:var(--ink);cursor:pointer;border-radius:0}
+label.p,button.p{background:var(--red);border-color:var(--red);color:var(--on)}
+label:focus-within,button:focus-visible,select:focus-visible{outline:3px solid var(--red);outline-offset:3px}
+input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
+select{min-height:44px;font:inherit;padding:0 10px;border:2px solid var(--ink);background:var(--bg);color:var(--ink);border-radius:0}
+.row{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0;align-items:center}
+.opt{display:grid;grid-template-columns:auto 1fr;gap:10px 14px;align-items:center;margin:14px 0}
+.say{min-height:1.6em;font-weight:600}.bar{height:6px;background:var(--line);margin:10px 0 18px}.bar i{display:block;height:100%;width:0;background:var(--red)}
+#book{font:18px/1.65 Georgia,"Times New Roman",serif;border-top:4px solid var(--ink);padding-top:18px;margin-top:26px}#book p{margin:0 0 .9em;max-width:64ch;overflow-wrap:anywhere}
+#shots{list-style:none;padding:0;margin:0 0 10px;font-size:15px}#shots li{padding:6px 0;border-bottom:1px solid var(--line);color:var(--mut)}#shots .ok{color:var(--ink)}
+#live{position:relative;margin:10px 0}#live video{width:100%;max-height:60vh;background:#000;display:block;object-fit:contain}
+details{margin-top:28px;border-top:1px solid var(--line);padding-top:12px}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;margin:8px 0}
+#sheet{margin-top:18px}
+.page{width:210mm;max-width:100%;aspect-ratio:210/297;background:#fff;color:#000;margin:0 auto 18px;padding:9mm 6mm 0;box-shadow:0 0 0 1px var(--line);overflow:hidden}
+.page h3{font:700 13pt Helvetica,Arial,sans-serif;margin:0}.page small{display:block;font:8pt Helvetica,Arial,sans-serif;margin:1mm 0 3mm}
+.codes{display:grid;grid-template-columns:repeat(3,1fr);gap:0}.codes figure{margin:0;padding:1.5% 4.5%;text-align:center;font:8pt Helvetica,Arial,sans-serif}.codes svg{width:100%;display:block}
+.codes figcaption{margin-top:.6mm}
+[hidden]{display:none!important}
+@media print{@page{size:A4;margin:0}body{background:#fff}main>*:not(#make),#make>*:not(#sheet){display:none!important}main{padding:0;max-width:none}.page{box-shadow:none;margin:0;width:210mm;height:297mm;aspect-ratio:auto;page-break-after:always}#sheet{margin:0}}
+</style></head><body><main>
+<h1>Paper book</h1>
+<p>A whole book on one printed sheet of codes, read back with a phone camera. Nothing leaves this device, and it works without internet once the page has loaded.</p>
+<nav role="tablist"><button role="tab" id="tabR" aria-selected="true">Read a sheet</button><button role="tab" id="tabM" aria-selected="false">Make a sheet</button></nav>
+
+<section id="read">
+<div id="grid" aria-label="Codes found"></div>
+<p class="say" id="say" role="status">Point the camera at the sheet, or choose photos of it.</p>
+<div class="bar" id="bar" hidden><i></i></div>
+<div class="row"><button class="p" id="camB">Live camera</button><label class="b" id="pickL">Choose photos<input id="pick" type="file" accept="image/*" multiple></label><label class="b">Open a .t5 file<input id="t5" type="file" accept=".t5,application/octet-stream"></label><button id="reset" hidden>Start over</button></div>
+<div id="live" hidden><video id="vid" playsinline muted></video><div class="row"><button id="stop">Stop camera</button></div></div>
+<p class="m" id="tip">Hold the phone so one code fills most of the picture, flat and evenly lit. Codes already found are kept, so move from code to code. With photos, a sharp picture of the whole sheet often reads in one go.</p>
+<ul id="shots" hidden></ul>
+<div class="row" id="tools" hidden><button id="less" aria-label="Smaller text">A−</button><button id="more" aria-label="Larger text">A+</button><button id="copy">Copy text</button><button id="save">Save as .txt</button></div>
+<article id="book" hidden></article>
+<details><summary>Scan details</summary><pre id="log">Nothing scanned yet.</pre></details>
+</section>
+
+<section id="make" hidden>
+<h2>1. Choose a book</h2>
+<p class="m">A plain text file (.txt) works best. English books compress the most, because the built-in model knows English. A .t5 file made earlier skips the compressing.</p>
+<div class="row"><label class="b p">Choose a book file<input id="bookf" type="file" accept=".txt,.t5,text/plain"></label></div>
+<p class="say" id="msay" role="status"></p>
+<div class="bar" id="mbar" hidden><i></i></div>
+<div id="opts" hidden>
+<h2>2. Choose the codes</h2>
+<div class="opt">
+<label for="size">Code size</label><select id="size"><option value="40">Standard QR, 2.9 KB each (any QR app can see it)</option><option value="55" selected>Dense, 5.7 KB each</option><option value="70">Denser, 9.0 KB each</option><option value="85">Very dense, 13.0 KB each</option><option value="100">Densest, 17.8 KB each (needs a good camera)</option></select>
+<label for="spare">Spare codes</label><select id="spare"><option value="0">None</option><option value="1" selected>1: any one code can be lost</option><option value="2">2: any two codes can be lost</option><option value="3">3</option><option value="5">5</option></select>
+<label for="col">Colour</label><select id="col"><option value="no" selected>Black and white</option><option value="col">Colour: 3 layers per code, needs a colour printer</option></select>
+<label for="title">Title</label><input id="title" style="min-height:44px;font:inherit;padding:0 10px;border:2px solid var(--ink);background:var(--bg);color:var(--ink)">
+</div>
+<p id="mstat"></p>
+<div class="row"><button class="p" id="print">Print the sheet</button><button id="dl">Download .t5 file</button></div>
+<p class="m">Print at 100% size (no "fit to page"). Save as PDF works too.</p>
+</div>
+<div id="sheet"></div>
+</section>
+</main>
+<script id="work" type="text/plain">/*QR*//*COLOR*//*ENGINE*//*EOL*/
+const un=s=>{const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u};
+const send=(t,x={})=>postMessage({t,...x});
+onmessage=async({data:d})=>{try{
+ if(d.t==='photo'){const o=d.col?QRC.read(d.px.map(b=>new Uint8Array(b)),d.w,d.h):QR.read({width:d.w,height:d.h,gray:new Uint8Array(d.px)});send('read',{id:d.id,codes:o.codes.map(c=>({b:c.bytes,v:c.version,fixed:c.fixed})),info:o.info})}
+ if(d.t==='open'){const e=await Tacho.create(un(d.a.kern),un(d.a.net),un(d.a.tab));await e.start(un(d.a.eng),async f=>send('p',{s:0,f}));let n=0;let o=await e.open(d.file,async(f,out,k)=>{send('p',{s:1,f,part:out.slice(n,k)});n=k});if(d.file[1]===54)o=EOL.decode(o);send('done',{o})}
+ if(d.t==='pack'){const e=await Tacho.create(un(d.a.kern),un(d.a.net),un(d.a.tab));await e.start(un(d.a.eng),async f=>send('p',{s:0,f}));const pre=EOL.encode(d.file),o=await e.compress(pre[0]?pre:d.file,async f=>send('p',{s:1,f}));if(pre[0])o[1]=54;send('done',{o})}
+}catch(e){send('err',{m:e.message,w:d.t})}};
+</script>
+<script>/*SPARE*/</script>
+<script>/*GEN*/</script>
+<script>{
+const A={kern:"/*KERN*/",net:"/*NET*/",tab:"/*TAB*/",eng:"/*ENG*/"};
+const $=i=>document.getElementById(i),W=()=>new Worker(URL.createObjectURL(new Blob([$('work').textContent],{type:'text/javascript'})));
+const T=new Set;let need=0,spare=0,parts={},total=0,fid=null,opened=false,size=18,text='',q=[],logs=[],eng=null,title='book';
+const say=m=>$('say').textContent=m,log=m=>{logs.push(m);$('log').textContent=logs.join('\n')};
+const draw=()=>{const n=total||10;$('grid').innerHTML=Array.from({length:n},(_,i)=>`<div class="${parts[i+1]?'ok':''}">${i+1}</div>`).join('');$('reset').hidden=!total&&!opened};
+const bar=(id,f)=>{$(id).hidden=f==null;if(f!=null)$(id).firstChild.style.width=(f*100).toFixed(1)+'%'};
+const tab=r=>{$('tabR').setAttribute('aria-selected',r);$('tabM').setAttribute('aria-selected',!r);$('read').hidden=!r;$('make').hidden=r;if(!r)camOff()};
+$('tabR').onclick=()=>tab(true);$('tabM').onclick=()=>tab(false);
+let scan=null,job=null,dog=0,shot=0,stream=null,liveN=0;
+const fresh=()=>{scan?.terminate();scan=W();scan.onmessage=got;scan.onerror=e=>{e.preventDefault?.();fail('the phone ran out of memory',' Try again from a little further away.')};scan.onmessageerror=()=>fail('the photo could not be passed on')};
+const row=(n,m,ok)=>{const li=document.createElement('li');li.textContent=`${n}: ${m}`;if(ok)li.className='ok';$('shots').append(li);$('shots').hidden=false};
+function fail(why,tip=''){clearTimeout(dog);if(job&&!job.live){row('Photo '+job.n,'not read: '+why+'.'+tip);log(`photo ${job.n}: ${why}`)}job=null;fresh();next()}
+function add(files){for(const f of files)q.push({f,n:++shot});say(`${q.length+(job?1:0)} photo${q.length+(job?1:0)>1?'s':''} to read…`);if(!job)next()}
+async function colourful(im,w,h){const n=Math.min(500,w,h),c=document.createElement('canvas');c.width=c.height=n;const x=c.getContext('2d',{willReadFrequently:true});let best=0;for(const [a,b] of [[.5,.5],[.35,.35],[.65,.35],[.35,.65],[.65,.65]]){x.drawImage(im,Math.max(0,w*a-n/2),Math.max(0,h*b-n/2),n,n,0,0,n,n);const d=x.getImageData(0,0,n,n).data;let v=0;for(let i=0;i<d.length;i+=16)if(Math.max(d[i],d[i+1],d[i+2])-Math.min(d[i],d[i+1],d[i+2])>60)v++;best=Math.max(best,v*4/n/n)}return best>.15}
+async function next(){let it=q.shift();if(!it&&stream&&!opened)it={live:true,n:++liveN};if(!it){job=null;return}job=it;if(!it.live)say(`Reading photo ${it.n}…${q.length?` ${q.length} more waiting.`:''}`);let im;try{
+ if(it.live){const v=$('vid');if(!v.videoWidth){job=null;setTimeout(next,300);return}im=await createImageBitmap(v)}
+ else try{im=await createImageBitmap(it.f,{imageOrientation:'from-image'})}catch{im=await new Promise((r,j)=>{const i=new Image;i.onload=()=>r(i);i.onerror=()=>j(Error('this picture format cannot be opened here'));i.src=URL.createObjectURL(it.f)})}
+ const w0=im.width,h0=im.height,c=document.createElement('canvas'),x=c.getContext('2d',{willReadFrequently:true});
+ const col=await colourful(im,w0,h0);
+ const k=Math.min(1,(col?3200:4096)/Math.max(w0,h0)),w=Math.round(w0*k),hh=Math.round(h0*k);c.width=w;c.height=hh;x.drawImage(im,0,0,w,hh);im.close?.();
+ const P=Array.from({length:col?3:1},()=>new Uint8Array(w*hh)),g=P[0];for(let y=0;y<hh;y+=256){const n=Math.min(256,hh-y),d=x.getImageData(0,y,w,n).data;if(col)for(let i=0,o=y*w;i<w*n;i++,o++){P[0][o]=d[4*i];P[1][o]=d[4*i+1];P[2][o]=d[4*i+2]}else for(let i=0,o=y*w;i<w*n;i++,o++)g[o]=(d[4*i]*77+d[4*i+1]*150+d[4*i+2]*29)>>8}
+ c.width=c.height=0;if(!scan)fresh();it.col=col;it.t0=Date.now();clearTimeout(dog);dog=setTimeout(()=>fail('reading took too long',' Try again from a little further away.'),col?180000:90000);const B=P.map(p=>p.buffer);scan.postMessage({t:'photo',w,h:hh,col,px:col?B:B[0]},B);
+}catch(e){im?.close?.();fail(e.message)}}
+function got({data:d}){clearTimeout(dog);const it=job||{n:'?',t0:Date.now()};job=null;if(d.t==='err')return fail(d.m);
+ let fr=0,other=0,dup=0,tst=[],nums=[];for(const c of d.codes){const b=c.b;if(b[0]===84&&b[1]===88){tst.push({40:'A',55:'B',70:'C',85:'D',100:'E'}[b[2]]);T.add(tst.at(-1));continue}const sp=b[1]===82;if(b[0]!==84||(b[1]!==81&&!sp)||b.length<8){other++;continue}const id=b[2]<<8|b[3];if(fid===null||!Object.keys(parts).length){fid=id;need=b[5];spare=sp?b[6]:0;total=need+spare}if(id!==fid){other++;continue}nums.push(b[4]);if(!parts[b[4]]){parts[b[4]]=b.slice(sp?7:6);fr++}else dup++}
+ const i=Array.isArray(d.info)?{...(d.info[0]||{}),colour:true}:d.info,have=Object.keys(parts).length;
+ if(!it.live||d.codes.length)log(`${it.live?'Camera frame':'Photo'} ${it.n} ${i.w}x${i.h}: ${d.codes.length} codes in ${((Date.now()-it.t0)/1000).toFixed(1)} s, corner marks ${i.finders}, closest: ${JSON.stringify(i.best)}, bytes repaired ${d.codes.map(c=>c.fixed).join(',')||'-'}`);draw();
+ if(!it.live)row('Photo '+it.n,tst.length?'test code '+tst.join(', '):nums.length?'code'+(nums.length>1?'s ':' ')+nums.sort((a,b)=>a-b).join(', ')+(dup===nums.length?' (already had)':''):other?'a code from another sheet':i.finders>2?'codes seen but not readable: closer, steadier, less glare':'no codes found',d.codes.length>0);
+ else if(fr){row('Camera','code'+(fr>1?'s ':' ')+nums.filter((v,j,a)=>a.indexOf(v)===j).sort((a,b)=>a-b).join(', '),true);navigator.vibrate?.(60)}
+ if(tst.length){say(`Print test: readable so far: ${[...T].sort().join(', ')}.`)}else if(total&&have>=need)fromParts();else if(have)say(`${have} parts found, ${need-have} more needed. Any of these: ${Array.from({length:total},(_,k)=>k+1).filter(k=>!parts[k]).join(', ')}.`);else if(it.live)say(other?'That is a code, but not a book sheet.':i.finders>2?'Codes in view. Move closer so one code fills most of the picture, and hold still.':'Point the camera at a code.');else say(other?'That is a code, but not a book sheet.':i.finders>2?'I can see the codes but cannot read them yet. Move closer, hold still and avoid glare.':'No codes found. Get the code or sheet in view, in focus.');next()}
+fresh();
+async function camOn(){try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:3840},height:{ideal:2160}},audio:false});const v=$('vid');v.srcObject=stream;await v.play();try{const t=stream.getVideoTracks()[0],c=t.getCapabilities?.()||{};if(c.focusMode?.includes('continuous'))await t.applyConstraints({advanced:[{focusMode:'continuous'}]})}catch{}$('live').hidden=false;$('camB').hidden=true;say('Point the camera at a code.');if(!job)next()}catch(e){stream=null;say('The camera could not start: '+(e.name==='NotAllowedError'?'permission was refused. Allow the camera for this site, or choose photos instead.':e.message))}}
+function camOff(){stream?.getTracks().forEach(t=>t.stop());stream=null;$('live').hidden=true;$('camB').hidden=!navigator.mediaDevices?.getUserMedia}
+$('camB').onclick=camOn;$('stop').onclick=camOff;if(!navigator.mediaDevices?.getUserMedia)$('camB').hidden=true,$('pickL').classList.add('p');
+function fromParts(){if(opened)return;let n;if(spare)n=Spare.rebuild(parts,need,spare);else{n=[];for(let i=1;i<=total;i++)for(const v of parts[i])n.push(v)}if(!n){say('These parts do not fit together. Start over with one sheet.');return}const lost=total-Object.keys(parts).length;if(spare&&lost)log(`Opened without ${lost} part(s)`);openBook(new Uint8Array(n))}
+function openBook(n){if(opened)return;opened=true;camOff();say('Enough to rebuild the book. Warming up…');bar('bar',0);$('tip').hidden=true;$('book').hidden=false;$('book').textContent='';$('reset').hidden=false;const dec=new TextDecoder;let tail='',t0=Date.now();eng=W();
+ const put=(s,end)=>{tail+=s;const L=tail.split('\n');tail=end?'':L.pop();for(const l of L)if(l.trim()){const p=document.createElement('p');p.textContent=l;$('book').append(p)}};
+ eng.onmessage=({data:d})=>{if(d.t==='p'){bar('bar',d.f);if(d.s){if(d.part)put(dec.decode(d.part,{stream:true}));say(`Opening the book, ${Math.round(d.f*100)}%. You can start reading.`)}else say('Enough to rebuild the book. Warming up…')}
+  if(d.t==='done'){text=new TextDecoder().decode(d.o);$('book').textContent='';tail='';put(text,true);bar('bar',null);$('tools').hidden=false;say('The whole book is here, checked and complete.');log(`Book opened in ${((Date.now()-t0)/1000).toFixed(0)} s, ${d.o.length} bytes`);eng.terminate()}
+  if(d.t==='err'){bar('bar',null);say('The codes were read, but the book did not open: '+d.m);log('open: '+d.m);opened=false;eng.terminate()}};
+ eng.onerror=e=>{bar('bar',null);say('The book could not be opened here: '+e.message);log(e.message);opened=false};eng.postMessage({t:'open',file:n,a:A})}
+$('pick').onchange=e=>{add([...e.target.files]);e.target.value=''};
+$('t5').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const b=new Uint8Array(await f.arrayBuffer());if(b[0]!==84||(b[1]!==53&&b[1]!==54))return say('That is not a .t5 book file.');title=f.name.replace(/\.t5$/i,'');openBook(b)};
+$('reset').onclick=()=>{q=[];$('shots').textContent='';$('shots').hidden=true;T.clear();parts={};total=need=spare=0;fid=null;opened=false;eng?.terminate();bar('bar',null);$('book').hidden=$('tools').hidden=true;$('tip').hidden=false;fresh();job=null;say('Point the camera at the sheet, or choose photos of it.');draw()};
+const fs=d=>{size=Math.min(30,Math.max(13,size+d));$('book').style.fontSize=size+'px'};$('less').onclick=()=>fs(-2);$('more').onclick=()=>fs(2);
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText(text);say('Copied.')}catch{say('Copying is blocked here.')}};
+const download=(b,name,type)=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([b],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)};
+$('save').onclick=()=>download(text,(title||'book')+'.txt','text/plain;charset=utf-8');draw();
+
+// ---- making a sheet ----
+let t5=null,raw=0,packer=null;const msay=m=>$('msay').textContent=m;
+$('bookf').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;packer?.terminate();$('opts').hidden=true;$('sheet').textContent='';t5=null;
+ const b=new Uint8Array(await f.arrayBuffer());$('title').value=f.name.replace(/\.(txt|t5)$/i,'').replace(/[_-]+/g,' ');
+ if(b[0]===84&&(b[1]===53||b[1]===54)){t5=b;raw=0;let n=0,s=1;for(let i=4;i<b.length;i++){n+=(b[i]&127)*s;s*=128;if(!(b[i]&128))break}raw=n;msay('A book file made earlier: no compressing needed.');return ready()}
+ const kb=b.length/1024,mins=Math.max(1,Math.round(b.length/2500/60));msay(`Warming up the model (about 20 seconds)…`);bar('mbar',0);const t0=Date.now();raw=b.length;
+ packer=W();packer.onmessage=({data:d})=>{if(d.t==='p'){bar('mbar',d.f);msay(d.s?`Compressing ${kb.toFixed(0)} KB: ${Math.round(d.f*100)}%. Keep this page open; a book takes a few minutes on a phone, less on a computer.`:'Warming up the model (about 20 seconds)…')}
+  if(d.t==='done'){t5=d.o;bar('mbar',null);packer.terminate();msay(`Compressed in ${((Date.now()-t0)/1000).toFixed(0)} seconds.`);ready()}
+  if(d.t==='err'){bar('mbar',null);msay('Compressing failed: '+d.m);packer.terminate()}};
+ packer.onerror=e=>{bar('mbar',null);msay('Compressing failed: '+(e.message||'out of memory'))};packer.postMessage({t:'pack',file:b,a:A})};
+function ready(){$('opts').hidden=false;render()}
+let rt=0;['size','spare','col'].forEach(i=>$(i).onchange=render);$('title').oninput=()=>{clearTimeout(rt);rt=setTimeout(render,400)};
+function render(){if(!t5)return;const S=QRGen.setup(+$('size').value),layers=$('col').value==='col'?3:1;let r;try{r=QRGen.shares(S,t5,+$('spare').value,layers)}catch(e){$('mstat').textContent=e.message;$('sheet').textContent='';return}
+ const codes=r.parts.length/layers,pages=Math.ceil(codes/12),bits=raw?(8*t5.length/raw).toFixed(2):null,ti=$('title').value||'Book';
+ $('mstat').innerHTML=`<b>${raw?raw.toLocaleString()+' bytes → ':''}${t5.length.toLocaleString()} bytes</b>${bits?` (${bits} bits per letter, ${(raw/t5.length).toFixed(1)}× smaller)`:''}. <b>${codes} code${codes>1?'s':''}</b> on ${pages} page${pages>1?'s':''}: ${r.k} with the book and ${r.m} spare.`;
+ const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);let h='';
+ for(let p=0;p<pages;p++){h+=`<div class="page"><h3>${esc(ti)}</h3><small>${codes} code${codes>1?'s':''}, ${t5.length.toLocaleString()} bytes, whole book. Any ${r.m} missing ${r.m===1?'part':'parts'} can be rebuilt. Open with Paper book.</small><div class="codes">`;
+  for(let t=p*12;t<Math.min(codes,p*12+12);t++)h+=`<figure>${QRGen.svg(r.parts.slice(t*layers,t*layers+layers).map(x=>QRGen.encode(S,x)),S.N)}<figcaption>${t+1} / ${codes}</figcaption></figure>`;
+  h+='</div></div>'}
+ $('sheet').innerHTML=h}
+$('print').onclick=()=>{document.title=$('title').value||'Book';print();document.title='Paper book'};
+$('dl').onclick=()=>download(t5,($('title').value||'book')+'.t5','application/octet-stream');
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+}</script></body></html>
