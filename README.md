@@ -4,10 +4,10 @@ A whole book on one printed sheet of codes, read back with a phone camera.
 
 **Open the app: https://tiraic.github.io/paper-book/**
 
-- **Make a sheet:** choose a book as a plain text file. The app compresses it and lays out a sheet of codes to print.
+- **Make a sheet:** choose a book as a plain text file, or paste the text. The app compresses it and lays out a sheet of codes to print.
 - **Read a sheet:** point the phone's camera at the codes, or choose photos of them. The book is rebuilt exactly, letter for letter.
 
-Everything runs on the device. Nothing is uploaded, and after the first visit the app also opens without internet. On a phone, "Add to Home Screen" makes it an app.
+Everything runs on the device. Nothing is uploaded, and after the first visit the app also opens without internet. The "Add to Home Screen" button ("Add to Desktop" on a computer) gives it its own icon.
 
 ## How small
 

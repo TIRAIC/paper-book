@@ -4,7 +4,7 @@
 <meta name="description" content="Turn a whole book into one printed sheet of codes, and read it back with a phone camera. Everything runs on the device, no internet needed.">
 <meta name="robots" content="noai, noimageai">
 <meta name="theme-color" content="#d4002a">
-<link rel="manifest" href="manifest.json"><link rel="icon" href="icon.svg"><link rel="apple-touch-icon" href="icon.svg">
+<link rel="manifest" href="manifest.json"><link rel="icon" href="icon.svg"><link rel="apple-touch-icon" href="icon-180.png"><meta name="apple-mobile-web-app-title" content="Paper book">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#111,#f2f2f2);--mut:light-dark(#5c5c5c,#a8a8a8);--line:light-dark(#d4d4d4,#3a3a3a);--red:light-dark(#d4002a,#ff4d63);--on:light-dark(#fff,#0e0e0e)}
 *{box-sizing:border-box;min-width:0}
@@ -22,6 +22,7 @@ label.b,button{display:inline-flex;align-items:center;justify-content:center;min
 label.p,button.p{background:var(--red);border-color:var(--red);color:var(--on)}
 label:focus-within,button:focus-visible,select:focus-visible{outline:3px solid var(--red);outline-offset:3px}
 input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
+textarea{display:block;width:100%;margin-top:6px;padding:10px;font:inherit;border:2px solid var(--ink);background:var(--bg);color:var(--ink);border-radius:0;resize:vertical}textarea:focus-visible{outline:3px solid var(--red);outline-offset:3px}button:disabled{opacity:.45;cursor:default}
 select{min-height:44px;font:inherit;padding:0 10px;border:2px solid var(--ink);background:var(--bg);color:var(--ink);border-radius:0}
 .row{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0;align-items:center}
 .opt{display:grid;grid-template-columns:auto 1fr;gap:10px 14px;align-items:center;margin:14px 0}
@@ -40,6 +41,8 @@ details{margin-top:28px;border-top:1px solid var(--line);padding-top:12px}pre{wh
 </style></head><body><main>
 <h1>Paper book</h1>
 <p>A whole book on one printed sheet of codes, read back with a phone camera. Nothing leaves this device, and it works without internet once the page has loaded.</p>
+<div class="row" id="inst" hidden><button id="instB">Add to Desktop</button></div>
+<p class="m" id="instT" role="status" hidden></p>
 <nav role="tablist"><button role="tab" id="tabR" aria-selected="true">Read a sheet</button><button role="tab" id="tabM" aria-selected="false">Make a sheet</button></nav>
 
 <section id="read">
@@ -56,9 +59,12 @@ details{margin-top:28px;border-top:1px solid var(--line);padding-top:12px}pre{wh
 </section>
 
 <section id="make" hidden>
-<h2>1. Choose a book</h2>
+<h2>1. Choose a book or paste text</h2>
 <p class="m">A plain text file (.txt) works best. English books compress the most, because the built-in model knows English. A .t5 file made earlier skips the compressing.</p>
 <div class="row"><label class="b p">Choose a book file<input id="bookf" type="file" accept=".txt,.t5,text/plain"></label></div>
+<label for="paste">Or paste the text here</label>
+<textarea id="paste" rows="7" spellcheck="false"></textarea>
+<div class="row"><button id="pasteB" disabled>Use this text</button><span class="m" id="pasteN"></span></div>
 <p class="say" id="msay" role="status"></p>
 <div class="bar" id="mbar" hidden><i></i></div>
 <div id="opts" hidden>
@@ -685,14 +691,19 @@ $('save').onclick=()=>download(text,(title||'book')+'.txt','text/plain;charset=u
 
 // ---- making a sheet ----
 let t5=null,raw=0,packer=null;const msay=m=>$('msay').textContent=m;
-$('bookf').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;packer?.terminate();$('opts').hidden=true;$('sheet').textContent='';t5=null;
+const clearSheet=()=>{packer?.terminate();bar('mbar',null);$('opts').hidden=true;$('sheet').textContent='';t5=null};
+$('bookf').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;clearSheet();
  const b=new Uint8Array(await f.arrayBuffer());$('title').value=f.name.replace(/\.(txt|t5)$/i,'').replace(/[_-]+/g,' ');
  if(b[0]===84&&(b[1]===53||b[1]===54)){t5=b;raw=0;let n=0,s=1;for(let i=4;i<b.length;i++){n+=(b[i]&127)*s;s*=128;if(!(b[i]&128))break}raw=n;msay('A book file made earlier: no compressing needed.');return ready()}
- const kb=b.length/1024,mins=Math.max(1,Math.round(b.length/2500/60));msay(`Warming up the model (about 20 seconds)…`);bar('mbar',0);const t0=Date.now();raw=b.length;
- packer=W();packer.onmessage=({data:d})=>{if(d.t==='p'){bar('mbar',d.f);msay(d.s?`Compressing ${kb.toFixed(0)} KB: ${Math.round(d.f*100)}%. Keep this page open; a book takes a few minutes on a phone, less on a computer.`:'Warming up the model (about 20 seconds)…')}
+ pack(b)};
+// Pasted text always goes to the compressor, even if it happens to start like a .t5 file.
+$('paste').oninput=()=>{const s=$('paste').value;$('pasteB').disabled=!s.trim();$('pasteN').textContent=s?s.length.toLocaleString()+' characters':''};
+$('pasteB').onclick=()=>{const s=$('paste').value;if(!s.trim())return;clearSheet();$('title').value=s.trim().split('\n')[0].trim().slice(0,60);pack(new TextEncoder().encode(s))};
+function pack(b){const kb=b.length/1024;msay(`Warming up the model (about 20 seconds)…`);bar('mbar',0);const t0=Date.now();raw=b.length;
+ packer=W();packer.onmessage=({data:d})=>{if(d.t==='p'){bar('mbar',d.f);msay(d.s?`Compressing ${kb<1?'under 1':kb.toFixed(0)} KB: ${Math.round(d.f*100)}%. Keep this page open; a book takes a few minutes on a phone, less on a computer.`:'Warming up the model (about 20 seconds)…')}
   if(d.t==='done'){t5=d.o;bar('mbar',null);packer.terminate();msay(`Compressed in ${((Date.now()-t0)/1000).toFixed(0)} seconds.`);ready()}
   if(d.t==='err'){bar('mbar',null);msay('Compressing failed: '+d.m);packer.terminate()}};
- packer.onerror=e=>{bar('mbar',null);msay('Compressing failed: '+(e.message||'out of memory'))};packer.postMessage({t:'pack',file:b,a:A})};
+ packer.onerror=e=>{bar('mbar',null);msay('Compressing failed: '+(e.message||'out of memory'))};packer.postMessage({t:'pack',file:b,a:A})}
 function ready(){$('opts').hidden=false;render()}
 let rt=0;['size','spare','col'].forEach(i=>$(i).onchange=render);$('title').oninput=()=>{clearTimeout(rt);rt=setTimeout(render,400)};
 function render(){if(!t5)return;const S=QRGen.setup(+$('size').value),layers=$('col').value==='col'?3:1;let r;try{r=QRGen.shares(S,t5,+$('spare').value,layers)}catch(e){$('mstat').textContent=e.message;$('sheet').textContent='';return}
@@ -705,5 +716,13 @@ function render(){if(!t5)return;const S=QRGen.setup(+$('size').value),layers=$('
  $('sheet').innerHTML=h}
 $('print').onclick=()=>{document.title=$('title').value||'Book';print();document.title='Paper book'};
 $('dl').onclick=()=>download(t5,($('title').value||'book')+'.t5','application/octet-stream');
+// ---- shortcut on the home screen or desktop ----
+let ask=null;const ios=/iPhone|iPad|iPod/.test(navigator.userAgent)||navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1,android=/Android/.test(navigator.userAgent),phone=ios||android;
+const installed=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+if(/^https?:$/.test(location.protocol)&&!installed()){$('inst').hidden=false;if(phone)$('instB').textContent='Add to Home Screen'}
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();ask=e});
+addEventListener('appinstalled',()=>{ask=null;$('inst').hidden=true;$('instT').hidden=false;$('instT').textContent='Added. Open Paper book from its icon.'});
+$('instB').onclick=async()=>{if(ask){const e=ask;ask=null;await e.prompt();return}
+ $('instT').hidden=false;$('instT').textContent=ios?'Tap the Share button of the browser, then "Add to Home Screen".':android?'Open the browser menu (three dots), then tap "Add to Home screen" or "Install app".':'In Chrome or Edge, click the install icon at the right end of the address bar. In Safari on a Mac, choose File, then "Add to Dock".'};
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 }</script></body></html>
